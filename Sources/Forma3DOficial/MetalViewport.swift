@@ -3,13 +3,13 @@ import SwiftUI
 import simd
 
 /// Vista 3D en Metal: rejilla de 10x10 unidades, ejes X (rojo) e Y (verde)
-/// y el cubo gris al centro, como la escena por defecto de Blender.
+/// y la malla del motor Forma al centro (v0.2: el cubo propio).
 struct MetalViewport: UIViewRepresentable {
     @ObservedObject var camera: Camera
-    @ObservedObject var brain: BlenderBrain
+    let mesh: FormaMesh
 
     func makeCoordinator() -> Renderer {
-        Renderer(camera: camera)
+        Renderer(camera: camera, mesh: mesh)
     }
 
     func makeUIView(context: Context) -> MTKView {
@@ -27,7 +27,6 @@ struct MetalViewport: UIViewRepresentable {
 
     func updateUIView(_ view: MTKView, context: Context) {
         context.coordinator.camera = camera
-        context.coordinator.setCubeVertices(brain.cubeVertices)
     }
 }
 
@@ -43,9 +42,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     private let gridVertexCount: Int
     private var cubeBuffer: MTLBuffer?
     private var cubeVertexCount: Int
-    private var cubeSignature = -1
 
-    init(camera: Camera) {
+    init(camera: Camera, mesh: FormaMesh) {
         self.camera = camera
         let device = MTLCreateSystemDefaultDevice()
         self.device = device
@@ -103,7 +101,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             options: .storageModeShared
         )
 
-        let cube = Renderer.makeCubeVertices()
+        let cube = mesh.triangulated(color: SIMD4<Float>(0.72, 0.72, 0.74, 1))
         self.cubeVertexCount = cube.count
         self.cubeBuffer = device?.makeBuffer(
             bytes: cube,
@@ -122,19 +120,6 @@ final class Renderer: NSObject, MTKViewDelegate {
         } catch {
             return nil
         }
-    }
-
-    /// Geometría del cubo generado por Blender (bpy). Vacía = cubo local de
-    /// respaldo mientras el cerebro arranca.
-    func setCubeVertices(_ vertices: [MeshVertex]) {
-        let signature = vertices.count
-        guard signature != cubeSignature, !vertices.isEmpty else { return }
-        cubeSignature = signature
-        cubeVertexCount = vertices.count
-        cubeBuffer = device?.makeBuffer(
-            bytes: vertices,
-            length: MemoryLayout<MeshVertex>.stride * vertices.count,
-            options: .storageModeShared)
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -195,27 +180,6 @@ final class Renderer: NSObject, MTKViewDelegate {
         return vertices
     }
 
-    /// Cubo gris de 2 unidades al centro, como el cubo por defecto de Blender.
-    private static func makeCubeVertices() -> [MeshVertex] {
-        let s: Float = 1
-        let color = SIMD4<Float>(0.72, 0.72, 0.74, 1)
-        // Cada cara: normal + 4 esquinas en orden antihorario visto desde fuera.
-        let faces: [(SIMD3<Float>, [SIMD3<Float>])] = [
-            (SIMD3<Float>(0, 0, 1),  [SIMD3<Float>(-s, -s, s), SIMD3<Float>(s, -s, s), SIMD3<Float>(s, s, s), SIMD3<Float>(-s, s, s)]),
-            (SIMD3<Float>(0, 0, -1), [SIMD3<Float>(-s, s, -s), SIMD3<Float>(s, s, -s), SIMD3<Float>(s, -s, -s), SIMD3<Float>(-s, -s, -s)]),
-            (SIMD3<Float>(1, 0, 0),  [SIMD3<Float>(s, -s, -s), SIMD3<Float>(s, s, -s), SIMD3<Float>(s, s, s), SIMD3<Float>(s, -s, s)]),
-            (SIMD3<Float>(-1, 0, 0), [SIMD3<Float>(-s, s, -s), SIMD3<Float>(-s, -s, -s), SIMD3<Float>(-s, -s, s), SIMD3<Float>(-s, s, s)]),
-            (SIMD3<Float>(0, 1, 0),  [SIMD3<Float>(s, s, -s), SIMD3<Float>(-s, s, -s), SIMD3<Float>(-s, s, s), SIMD3<Float>(s, s, s)]),
-            (SIMD3<Float>(0, -1, 0), [SIMD3<Float>(-s, -s, -s), SIMD3<Float>(s, -s, -s), SIMD3<Float>(s, -s, s), SIMD3<Float>(-s, -s, s)])
-        ]
-        var vertices: [MeshVertex] = []
-        for (normal, corners) in faces {
-            for index in [0, 1, 2, 0, 2, 3] {
-                vertices.append(MeshVertex(position: corners[index], normal: normal, color: color))
-            }
-        }
-        return vertices
-    }
 }
 
 private struct LineVertex {

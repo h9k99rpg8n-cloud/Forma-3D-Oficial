@@ -6,13 +6,17 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    ENABLE_USER_SCRIPT_SANDBOXING: NO
 targets:
   Forma3DOficial:
     type: application
     platform: iOS
     sources:
       - path: Sources/Forma3DOficial
+        excludes:
+          # Restos del port de Blender (v0.2 cerebro bpy, abandonado
+          # 2026-12-20): no entran al motor propio.
+          - BlenderBrain.swift
+          - Bridge
     info:
       path: Sources/Forma3DOficial/Info.plist
       properties:
@@ -23,12 +27,6 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UIRequiresFullScreen: true
-    dependencies:
-      # Vendorizado por scripts/vendor-python.sh desde python-ios-lib:
-      # CPython 3.14 embebido; bpy se stagea en postCompileScripts.
-      - framework: Vendor/Python.xcframework
-        embed: true
-        codeSign: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yahir.forma3doficial
@@ -36,39 +34,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1"
         MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "3"
+        CURRENT_PROJECT_VERSION: "4"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
         INFOPLIST_KEY_UILaunchStoryboardName: ""
-        SWIFT_OBJC_BRIDGING_HEADER: Sources/Forma3DOficial/Bridge/Forma-Bridging-Header.h
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
-        # bpy enlaza FFmpeg (libavdevice referencia AVCapture): Apple exige
-        # el texto aunque la app nunca use la cámara/micrófono.
-        INFOPLIST_KEY_NSCameraUsageDescription: "Forma 3D Oficial no usa la cámara. Esta declaración es requerida porque la librería FFmpeg de Blender incluye código de captura que la app nunca llama."
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Forma 3D Oficial no usa el micrófono. Esta declaración es requerida porque la librería FFmpeg de Blender incluye código de captura que la app nunca llama."
-    preBuildScripts:
-      - name: Diagnostico CI
-        basedOnDependencyAnalysis: false
-        script: |
-          chmod +x "$SRCROOT/scripts/ci-diagnose.sh"
-          "$SRCROOT/scripts/ci-diagnose.sh"
-    postCompileScripts:
-      - name: Stage Python
-        basedOnDependencyAnalysis: false
-        script: |
-          "$SRCROOT/scripts/stage-python.sh"
-      - name: Stage Blender bpy
-        basedOnDependencyAnalysis: false
-        script: |
-          "$SRCROOT/scripts/stage-blender.sh"
-      - name: Wrap loose dylibs
-        basedOnDependencyAnalysis: false
-        script: |
-          "$SRCROOT/scripts/wrap-loose-dylibs.sh"
-      - name: Repoint bpy at wrapped frameworks
-        basedOnDependencyAnalysis: false
-        script: |
-          "$SRCROOT/scripts/fix-bpy-dylib-refs.sh"
-      - name: Compile Python
-        basedOnDependencyAnalysis: false
-        script: |
-          "$SRCROOT/scripts/compile-python.sh"

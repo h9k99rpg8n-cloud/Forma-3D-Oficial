@@ -1,56 +1,48 @@
 # Forma 3D Oficial
 
-La Forma oficial y única de Yahir: **Blender porteado a iPhone**,
-con interfaz propia para dedos. Código abierto, licencia GPL.
+La Forma oficial y única de Yahir: **nuestro propio motor 3D para
+iPhone**, aprendiendo de Blender pieza por pieza. Código abierto,
+licencia GPL.
 
-La idea, estilo Xogot: el cerebro original de Blender intacto, y una
-cáscara nueva en SwiftUI + Metal pensada para pantalla chica y pulgares:
-gestor de proyectos primero, un solo editor a pantalla completa, jerarquía
-a la izquierda con explorador debajo, propiedades a la derecha.
+El método (dictado por Yahir el 2026-12-20): para cada pieza vamos a
+Blender, vemos cómo lo hace, y lo escribimos con código propio en
+Forma 3D. Basado en Blender, pero nuestro. Así nace el motor, pasito
+a pasito: gestor de proyectos primero, un solo editor a pantalla
+completa, jerarquía a la izquierda con explorador debajo, propiedades
+a la derecha, interfaz para dedos.
 
 ## Estado honesto
 
-**v0.2: el cerebro Blender adentro, pasito a pasito.** La app arranca
-CPython 3.14 embebido e importa el `bpy` real de Blender compilado para
-iOS arm64 desde
-[`yu314-coder/python-ios-lib`](https://github.com/yu314-coder/python-ios-lib).
-Blender genera su cubo y nosotros importamos su geometría real
-(vértices/caras desde `bpy`) a nuestro viewport Metal. La cámara y la
-rejilla 10x10 son nuestras. La etiqueta en pantalla muestra la versión
-que reporta `bpy.app.version_string` y los objetos de la escena, como
-evidencia de que el cerebro corre.
+**v0.2: primera pieza del motor — la malla y el cubo.** Nuestra
+estructura de malla guarda vértices, aristas y caras como datos
+separados (como trabaja Blender, escrito a nuestra manera en
+`Mesh.swift`). El generador de cubo sigue los datos del cubo por
+defecto de Blender (manual de Blender, "Mesh Primitives"): tamaño 2
+(de -1 a +1 en cada eje), origen al centro, 8 vértices, 12 aristas,
+6 caras quad. El viewport Metal dibuja desde esa malla; la etiqueta
+en pantalla muestra los conteos reales de los datos como evidencia.
+Rejilla 10x10 y cámara de dedos (arrastrar gira, pellizcar zoom).
 
-Ojo con la versión: la base probada de python-ios-lib trae hoy el `bpy`
-de **Blender 5.3** (`app_packages/site-packages/bpy/5.3`), no 5.2 LTS.
-La etiqueta dirá la versión real que arranque.
-
-v0.1.1 fue solo la cáscara/escena (rejilla, cubo local, cámara), probada
-en iPhone. El puente y los scripts de staging se apoyan en
-[`yu314-coder/blender-local`](https://github.com/yu314-coder/blender-local)
-(MIT), rehaciendo gestor e interfaz según las reglas de Yahir. El plan
-completo está en [`docs/PLAN.md`](docs/PLAN.md).
+Historia: la v0.1/v0.1.1 fue la cáscara/escena probada en iPhone. El
+2026-12-19 se intentó portear Blender (cerebro `bpy` adentro); tras
+batallar con la compilación, Yahir cambió el rumbo el 2026-12-20:
+motor nuestro aprendiendo de Blender, ya no port. Sin cerebro
+gigante: la IPA vuelve a pesar kilobytes.
 
 ## Cómo se compila
 
 Proyecto iOS 17 generado con [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
 ```sh
-git clone https://github.com/yu314-coder/python-ios-lib
-./scripts/vendor-python.sh /ruta/python-ios-lib
-FORMA_PYTHON_IOS_LIB=/ruta/python-ios-lib xcodegen generate
+xcodegen generate
 open Forma3DOficial.xcodeproj
 ```
-
-`Vendor/` (Python.xcframework, ~124 MB) y el `bpy` stageado (~428 MB)
-no se commitean: se descargan/stagean al compilar. La IPA resultante
-pesa cientos de MB.
 
 Bundle ID: `com.yahir.forma3doficial`.
 
 ## Licencia y créditos
 
-GPL-2.0-or-later, la misma licencia de Blender. Ver [`LICENSE`](LICENSE)
-y [`NOTICE.md`](NOTICE.md).
+GPL-2.0-or-later. Ver [`LICENSE`](LICENSE) y [`NOTICE.md`](NOTICE.md).
 
 Proyecto independiente, sin afiliación ni respaldo de la Blender
 Foundation. Blender es marca registrada de la Blender Foundation.
