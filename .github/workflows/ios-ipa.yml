@@ -1,10 +1,7 @@
-# Este archivo va en .github/workflows/ios-ipa.yml (se crea/edita por navegador:
+# Workflow para .github/workflows/ios-ipa.yml (editarlo por navegador:
 # la app de GitHub de Coco no tiene permiso de workflows).
-# Arreglo run #5 (2026-12-19): el workflow pegado bajaba un release zip del
-# fork h9k99rpg8n-cloud/python-ios-lib, que no existe (gh release download
-# fallaba en 1 s), llamaba vendor-python.sh sin argumento y no definia
-# FORMA_PYTHON_IOS_LIB para stage-blender.sh. Este es el correcto: clona
-# sparse el repo real yu314-coder/python-ios-lib y pasa la ruta a todo.
+# v0.2 motor propio (2026-12-20): sin Python ni Blender embebido; la app
+# es Swift+Metal puro, así que basta XcodeGen + xcodebuild sin firmar.
 name: iOS IPA sin firmar (SideInstaller)
 on:
   workflow_dispatch:
@@ -13,7 +10,6 @@ on:
     paths:
       - ".github/workflows/ios-ipa.yml"
       - "Sources/**"
-      - "scripts/**"
       - "project.yml"
 permissions:
   contents: write
@@ -23,87 +19,45 @@ concurrency:
 jobs:
   build-ipa:
     runs-on: macos-26
-    timeout-minutes: 90
-    env:
-      FORMA_PYTHON_IOS_LIB: ${{ github.workspace }}/python-ios-lib
+    timeout-minutes: 30
     steps:
-      - name: Descargar el codigo
+      - name: Checkout del repo
         uses: actions/checkout@v4
-      - name: Descargar cerebro Blender (python-ios-lib, sparse)
-        run: |
-          set -euo pipefail
-          git clone --filter=blob:none --sparse --depth 1 \
-            https://github.com/yu314-coder/python-ios-lib.git python-ios-lib
-          cd python-ios-lib
-          git sparse-checkout set Frameworks/Python.xcframework Frameworks/ffmpeg \
-            app_packages/site-packages/bpy app_packages/site-packages/numpy
-          du -sh . app_packages/site-packages/bpy Frameworks/Python.xcframework
-      - name: Instalar XcodeGen y Python 3.14 (compile-python)
-        run: brew install xcodegen python@3.14 || true
-      - name: Vendorizar Python
-        run: |
-          set -euo pipefail
-          chmod +x scripts/*.sh
-          ./scripts/vendor-python.sh "$FORMA_PYTHON_IOS_LIB"
-      - name: Generar proyecto Xcode
+      - name: Versión de Xcode (debe ser 26.x)
+        run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Generar el proyecto Xcode
         run: xcodegen generate
-      - name: Compilar iOS sin firmar
+      - name: Compilar sin firmar (Release, iphoneos)
         run: |
-          set +e
-          set -uo pipefail
-          xcodebuild -version
-          xcodebuild -project Forma3DOficial.xcodeproj -scheme Forma3DOficial \
-            -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath build/Forma3DOficial.xcarchive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            FORMA_PYTHON_IOS_LIB="$FORMA_PYTHON_IOS_LIB" \
-            archive 2>&1 | tee build.log
-          RC=${PIPESTATUS[0]}
-          if [ "$RC" -ne 0 ]; then
-            echo "::error::xcodebuild rc=$RC"
-            # Errores como anotaciones: legibles por API sin auth.
-            grep -E "error:|BUILD FAILED|The following build commands failed|PhaseScriptExecution|Command .* failed" build.log | head -30 | while IFS= read -r line; do
-              esc=$(printf '%s' "$line" | sed 's/%/%25/g')
-              echo "::error::BUILD $esc"
-            done
-            tail -25 build.log | while IFS= read -r line; do
-              esc=$(printf '%s' "$line" | sed 's/%/%25/g')
-              echo "::error::TAIL $esc"
-            done
-            # Canal de diagnostico: rama huerfana ci-diag (checkout shallow:
-            # GitHub rechaza empujar ese historial).
-            { echo "run $GITHUB_RUN_NUMBER rc=$RC"; grep -E "error:|BUILD FAILED|The following build commands failed|PhaseScriptExecution" build.log | head -40; echo ---TAIL---; tail -80 build.log; } > /tmp/diag-build.txt
-            git config user.email "ci@forma.local"; git config user.name "CI Diag"
-            git symbolic-ref HEAD refs/heads/ci-diag
-            git rm -rf --cached . >/dev/null 2>&1
-            cp /tmp/diag-build.txt diag-build.txt
-            git add -f diag-build.txt && git commit -q -m "ci-diag build run $GITHUB_RUN_NUMBER" && git push -q -f origin ci-diag || true
-          fi
-          exit "$RC"
-      - name: Empaquetar IPA y verificar el cerebro
-        id: ipa
+          xcodebuild build \
+            -project Forma3DOficial.xcodeproj \
+            -scheme Forma3DOficial \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+      - name: Empaquetar el .ipa sin firmar
         run: |
-          set -euo pipefail
-          IPA="Forma-3D-Oficial-0.2.0-unsigned.ipa"
-          APP="build/Forma3DOficial.xcarchive/Products/Applications/Forma3DOficial.app"
-          # ¿Viaja el cerebro dentro del .app? Si no, el build no sirve.
-          ls -la "$APP/Frameworks/" || true
-          find "$APP" -path '*site-packages/bpy*' -name '__init__.*' | head
-          test -n "$(find "$APP" -path '*site-packages/bpy*' -name '__init__.*' -print -quit)"
-          rm -rf Payload
+          APP=$(find build/Build/Products -maxdepth 2 -name "*.app" | head -1)
+          echo "App: $APP"
+          test -n "$APP"
+          rm -rf Payload Forma3DOficial.ipa
           mkdir Payload
           cp -R "$APP" Payload/
-          du -sh Payload/Forma3DOficial.app
-          zip -qry "$IPA" Payload
-          rm -rf Payload
-          ls -lh "$IPA"
-          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
-      - name: Publicar Release descargable
+          zip -qry Forma3DOficial.ipa Payload
+          ls -lh Forma3DOficial.ipa
+      - name: Publicar el .ipa como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forma3DOficial-ipa-sin-firmar
+          path: Forma3DOficial.ipa
+      - name: Publicar el .ipa en la release ipa-latest
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          TAG="ios-v0.2.0-run${{ github.run_number }}-${{ github.run_attempt }}"
-          gh release create "$TAG" "${{ steps.ipa.outputs.ipa }}" \
-            --title "Forma 3D Oficial 0.2.0 - cerebro Blender adentro" \
-            --notes "IPA SIN firmar para SideInstaller. v0.2: bpy de Blender adentro; Blender genera el cubo y nuestro viewport lo dibuja. Rejilla 10x10 y camara con dedos."
+          gh release view ipa-latest >/dev/null 2>&1 || gh release create ipa-latest --title "IPA más reciente" --notes "IPA sin firmar generado por Actions. Firmar con SideInstaller."
+          gh release upload ipa-latest Forma3DOficial.ipa --clobber
