@@ -28,11 +28,12 @@ targets:
       # CPython 3.14 embebido; bpy se stagea en postCompileScripts.
       - framework: Vendor/Python.xcframework
         embed: true
-        codeSign: false
+        codeSign: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yahir.forma3doficial
         PRODUCT_NAME: Forma3DOficial
+        GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1"
         MARKETING_VERSION: "0.2.0"
         CURRENT_PROJECT_VERSION: "3"

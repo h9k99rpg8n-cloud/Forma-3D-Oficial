@@ -1,5 +1,5 @@
 #!/bin/bash
-# Diagnóstico CI v2: chequeos + anotaciones ::error file= y empuje a ci-diag.
+# Diagnóstico CI v3: anotaciones title=DIAG, #warning generados y rama ci-diag.
 set +e
 OUT="$SRCROOT/diag-output.txt"
 {
@@ -23,8 +23,16 @@ echo "--- fin diagnostico ---"
 # Anotaciones visibles vía API de check-runs
 while IFS= read -r line; do
   esc=$(printf '%s' "$line" | sed 's/%/%25/g')
-  echo "::error file=scripts/ci-diagnose.sh::DIAG $esc"
+  echo "::error title=DIAG::$esc"
 done < "$OUT"
+GEN="$SRCROOT/Sources/Forma3DOficial/DiagGenerated.swift"
+{
+  echo "// Generado por ci-diagnose.sh; no commitear."
+  head -40 "$OUT" | while IFS= read -r line; do
+    clean=$(printf '%s' "$line" | tr '"' "'" | cut -c1-180)
+    echo "#warning(\"DIAG $clean\")"
+  done
+} > "$GEN"
 cd "$SRCROOT" || exit 0
 git config user.email "ci@forma.local"
 git config user.name "CI Diag"
@@ -37,5 +45,5 @@ cp /tmp/diag-build.txt diag-build.txt
 git add -f diag-build.txt
 git commit -q -m "ci-diag run $GITHUB_RUN_NUMBER"
 PUSHOUT=$(git push -f origin ci-diag 2>&1)
-echo "::error file=scripts/ci-diagnose.sh::PUSH $(printf '%s' "$PUSHOUT" | tr '\n' ' ' | sed 's/%/%25/g')"
+echo "::error title=DIAGPUSH:: $(printf '%s' "$PUSHOUT" | tr '\n' ' ' | sed 's/%/%25/g')"
 exit 0
