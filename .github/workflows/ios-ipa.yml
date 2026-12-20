@@ -1,6 +1,6 @@
 # Este archivo va en .github/workflows/ios-ipa.yml (se crea/edita por
 # navegador: la app de GitHub de Coco no tiene permiso de workflows).
-# v0.2 motor propio (2026-12-20): ya no se compila Blender ni se enlaza
+# v0.2 motor propio (2026-12-20): ya no se descarga cerebro Blender ni
 # Python; compilacion simple y ligera.
 name: iOS IPA sin firmar (SideInstaller)
 on:
@@ -31,28 +31,21 @@ jobs:
         run: xcodegen generate
       - name: Compilar sin firmar (Release, iphoneos)
         run: |
-          set -o pipefail
-          xcodebuild build \
+          xcodebuild \
             -project Forma3DOficial.xcodeproj \
             -scheme Forma3DOficial \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            2>&1 | tee xcodebuild.log | tail -100
-      - name: Log de compilacion (artefacto, siempre)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: xcodebuild-log
-          path: xcodebuild.log
-          if-no-files-found: ignore
-      - name: Empaquetar .ipa sin firmar
+            -derivedDataPath build \
+            archive -archivePath build/Forma3DOficial.xcarchive
+      - name: Empaquetar IPA sin firmar
+        id: ipa
         run: |
-          APP=$(find build/Build/Products -maxdepth 2 -name "*.app" | head -1)
+          APP=$(find build/Forma3DOficial.xcarchive -name "*.app" | head -1)
           echo "App: $APP"
           test -n "$APP"
           rm -rf Payload Forma3DOficial.ipa
@@ -60,14 +53,16 @@ jobs:
           cp -R "$APP" Payload/
           zip -qry Forma3DOficial.ipa Payload
           ls -lh Forma3DOficial.ipa
-      - name: Publicar .ipa como artefacto
+          echo "sha=$(shasum -a 256 Forma3DOficial.ipa | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Publicar IPA como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: Forma3DOficial-ipa-sin-firmar
           path: Forma3DOficial.ipa
-      - name: Publicar .ipa en release ipa-latest
+      - name: Publicar Release descargable (IPA)
         env:
           GH_TOKEN: ${{ github.token }}
+          IPA_SHA: ${{ steps.ipa.outputs.sha }}
         run: |
-          gh release view ipa-latest >/dev/null 2>&1 || gh release create ipa-latest --title "IPA mas reciente" --notes "IPA sin firmar generado por Actions. Firmar con SideInstaller."
-          gh release upload ipa-latest Forma3DOficial.ipa --clobber
+          TAG="ios-v0.2.0-run${{ github.run_number }}"
+          gh release create "$TAG" Forma3DOficial.ipa --title "Forma 3D v0.2.0 — IPA sin firmar (run ${{ github.run_number }})" --notes "IPA sin firmar para SideInstaller/SideStore. SHA-256: $IPA_SHA"
