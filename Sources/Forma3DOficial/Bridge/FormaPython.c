@@ -1,7 +1,7 @@
 // Puente mínimo CPython embebido, patrón adaptado de blender-local (MIT,
 // yu314-coder): PyPreConfig utf8, home en el bundle, sys.executable = binario
 // de la app (el loader .fwork resuelve relativo a él), GIL liberado al final.
-#include <Python.h>
+#include <Python/Python.h>
 #include <stdlib.h>
 #include <string.h>
 #include "FormaPython.h"
