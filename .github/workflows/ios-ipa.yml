@@ -1,7 +1,7 @@
-# Workflow para .github/workflows/ios-ipa.yml (editarlo por navegador:
-# la app de GitHub de Coco no tiene permiso de workflows).
-# v0.2 motor propio (2026-12-20): sin Python ni Blender embebido; la app
-# es Swift+Metal puro, así que basta XcodeGen + xcodebuild sin firmar.
+# Este archivo va en .github/workflows/ios-ipa.yml (se crea/edita por
+# navegador: la app de GitHub de Coco no tiene permiso de workflows).
+# v0.2 motor propio (2026-12-20): ya no se compila Blender ni se enlaza
+# Python; compilacion simple y ligera.
 name: iOS IPA sin firmar (SideInstaller)
 on:
   workflow_dispatch:
@@ -23,24 +23,34 @@ jobs:
     steps:
       - name: Checkout del repo
         uses: actions/checkout@v4
-      - name: Versión de Xcode (debe ser 26.x)
+      - name: Xcode disponible (debe ser 26.x)
         run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Instalar XcodeGen
         run: brew install xcodegen
-      - name: Generar el proyecto Xcode
+      - name: Generar proyecto Xcode
         run: xcodegen generate
       - name: Compilar sin firmar (Release, iphoneos)
         run: |
+          set -o pipefail
           xcodebuild build \
             -project Forma3DOficial.xcodeproj \
             -scheme Forma3DOficial \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
-      - name: Empaquetar el .ipa sin firmar
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee xcodebuild.log | tail -100
+      - name: Log de compilacion (artefacto, siempre)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          if-no-files-found: ignore
+      - name: Empaquetar .ipa sin firmar
         run: |
           APP=$(find build/Build/Products -maxdepth 2 -name "*.app" | head -1)
           echo "App: $APP"
@@ -50,14 +60,14 @@ jobs:
           cp -R "$APP" Payload/
           zip -qry Forma3DOficial.ipa Payload
           ls -lh Forma3DOficial.ipa
-      - name: Publicar el .ipa como artefacto
+      - name: Publicar .ipa como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: Forma3DOficial-ipa-sin-firmar
           path: Forma3DOficial.ipa
-      - name: Publicar el .ipa en la release ipa-latest
+      - name: Publicar .ipa en release ipa-latest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view ipa-latest >/dev/null 2>&1 || gh release create ipa-latest --title "IPA más reciente" --notes "IPA sin firmar generado por Actions. Firmar con SideInstaller."
+          gh release view ipa-latest >/dev/null 2>&1 || gh release create ipa-latest --title "IPA mas reciente" --notes "IPA sin firmar generado por Actions. Firmar con SideInstaller."
           gh release upload ipa-latest Forma3DOficial.ipa --clobber
