@@ -49,6 +49,7 @@ jobs:
         run: xcodegen generate
       - name: Compilar iOS sin firmar
         run: |
+          set +e
           set -uo pipefail
           xcodebuild -version
           xcodebuild -project Forma3DOficial.xcodeproj -scheme Forma3DOficial \
