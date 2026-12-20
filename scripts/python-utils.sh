@@ -14,6 +14,7 @@ process_dylibs() {
         local rel="${so#$app/}"                      # python/lib/.../x.so
         local dotted="${rel%.so}"; dotted="${dotted//\//.}"
         local fw="$app/Frameworks/$dotted.framework"
+        local bundle_id="org.python.${dotted//_/-}"
         mkdir -p "$fw"
         cp -f "$so" "$fw/$dotted"
         cat > "$fw/Info.plist" <<PLIST
@@ -22,7 +23,7 @@ process_dylibs() {
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key><string>$dotted</string>
-    <key>CFBundleIdentifier</key><string>org.python.$dotted</string>
+    <key>CFBundleIdentifier</key><string>$bundle_id</string>
     <key>CFBundleName</key><string>$dotted</string>
     <key>CFBundlePackageType</key><string>FMWK</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
