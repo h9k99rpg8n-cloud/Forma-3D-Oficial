@@ -57,7 +57,7 @@ func perspectiveMatrix(fovY: Float, aspect: Float, near: Float, far: Float) -> f
     return float4x4(columns: (
         SIMD4<Float>(xScale, 0, 0, 0),
         SIMD4<Float>(0, yScale, 0, 0),
-        SIMD4<Float>(0, 0, zScale, 1),
+        SIMD4<Float>(0, 0, -zScale, -1),
         SIMD4<Float>(0, 0, -near * zScale, 0)
     ))
 }

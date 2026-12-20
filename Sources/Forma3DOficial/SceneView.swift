@@ -14,7 +14,7 @@ struct SceneView: View {
                 SimultaneousGesture(dragGesture, magnifyGesture)
             )
             .overlay(alignment: .topLeading) {
-                Text("Forma 3D Oficial · v0.1")
+                Text("Forma 3D Oficial · v0.1.1")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.85))
                     .padding(.horizontal, 10)
