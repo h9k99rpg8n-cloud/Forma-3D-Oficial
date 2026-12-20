@@ -17,5 +17,7 @@ Blender es una marca registrada de la Blender Foundation.
   empaqueta es GPL-2.0-or-later).
   https://github.com/yu314-coder/blender-local
 
-La v0.1 todavía no incluye código de Blender: es la cáscara/escena
-propia, lista para recibir el cerebro en el siguiente paso.
+Desde la v0.2 la app empaqueta el `bpy` real de Blender (GPL-2.0-or-later)
+compilado para iOS por python-ios-lib, y scripts de staging/puente
+adaptados de blender-local (MIT, Copyright (c) 2026 Yu Yao-Hsing).
+La base actual trae Blender 5.3, no 5.2 LTS.

@@ -4,17 +4,18 @@ import SwiftUI
 /// Arrastrar = girar la cámara. Pellizcar = acercar/alejar.
 struct SceneView: View {
     @StateObject private var camera = Camera()
+    @StateObject private var brain = BlenderBrain()
     @State private var lastDrag: CGSize = .zero
     @State private var lastMagnification: CGFloat = 1
 
     var body: some View {
-        MetalViewport(camera: camera)
+        MetalViewport(camera: camera, brain: brain)
             .ignoresSafeArea()
             .gesture(
                 SimultaneousGesture(dragGesture, magnifyGesture)
             )
             .overlay(alignment: .topLeading) {
-                Text("Forma 3D Oficial · v0.1.1")
+                Text("Forma 3D Oficial · v0.2\n" + brain.status)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.85))
                     .padding(.horizontal, 10)
@@ -22,6 +23,7 @@ struct SceneView: View {
                     .background(.black.opacity(0.35), in: Capsule())
                     .padding(12)
             }
+            .onAppear { brain.start() }
     }
 
     private var dragGesture: some Gesture {

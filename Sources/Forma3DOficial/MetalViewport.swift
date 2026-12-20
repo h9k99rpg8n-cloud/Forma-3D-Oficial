@@ -6,6 +6,7 @@ import simd
 /// y el cubo gris al centro, como la escena por defecto de Blender.
 struct MetalViewport: UIViewRepresentable {
     @ObservedObject var camera: Camera
+    @ObservedObject var brain: BlenderBrain
 
     func makeCoordinator() -> Renderer {
         Renderer(camera: camera)
@@ -26,6 +27,7 @@ struct MetalViewport: UIViewRepresentable {
 
     func updateUIView(_ view: MTKView, context: Context) {
         context.coordinator.camera = camera
+        context.coordinator.setCubeVertices(brain.cubeVertices)
     }
 }
 
@@ -39,8 +41,9 @@ final class Renderer: NSObject, MTKViewDelegate {
     private let depthState: MTLDepthStencilState?
     private let gridBuffer: MTLBuffer?
     private let gridVertexCount: Int
-    private let cubeBuffer: MTLBuffer?
-    private let cubeVertexCount: Int
+    private var cubeBuffer: MTLBuffer?
+    private var cubeVertexCount: Int
+    private var cubeSignature = -1
 
     init(camera: Camera) {
         self.camera = camera
@@ -119,6 +122,19 @@ final class Renderer: NSObject, MTKViewDelegate {
         } catch {
             return nil
         }
+    }
+
+    /// Geometría del cubo generado por Blender (bpy). Vacía = cubo local de
+    /// respaldo mientras el cerebro arranca.
+    func setCubeVertices(_ vertices: [MeshVertex]) {
+        let signature = vertices.count
+        guard signature != cubeSignature, !vertices.isEmpty else { return }
+        cubeSignature = signature
+        cubeVertexCount = vertices.count
+        cubeBuffer = device?.makeBuffer(
+            bytes: vertices,
+            length: MemoryLayout<MeshVertex>.stride * vertices.count,
+            options: .storageModeShared)
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -207,7 +223,7 @@ private struct LineVertex {
     var color: SIMD4<Float>
 }
 
-private struct MeshVertex {
+struct MeshVertex {
     var position: SIMD3<Float>
     var normal: SIMD3<Float>
     var color: SIMD4<Float>

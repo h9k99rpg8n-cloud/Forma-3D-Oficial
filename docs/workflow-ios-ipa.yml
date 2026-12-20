@@ -1,0 +1,72 @@
+# Este archivo va en .github/workflows/ios-ipa.yml (se crea por navegador:
+# la app de GitHub de Coco no tiene permiso de workflows).
+name: iOS IPA sin firmar (SideInstaller)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ios-ipa.yml"
+      - "Sources/**"
+      - "scripts/**"
+      - "project.yml"
+permissions:
+  contents: write
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: false
+jobs:
+  build-ipa:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      FORMA_PYTHON_IOS_LIB: ${{ github.workspace }}/python-ios-lib
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+      - name: Descargar cerebro Blender (python-ios-lib, sparse)
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --sparse --depth 1 \
+            https://github.com/yu314-coder/python-ios-lib.git python-ios-lib
+          cd python-ios-lib
+          git sparse-checkout set Frameworks/Python.xcframework Frameworks/ffmpeg \
+            app_packages/site-packages/bpy app_packages/site-packages/numpy
+          du -sh . app_packages/site-packages/bpy Frameworks/Python.xcframework
+      - name: Instalar XcodeGen y Python 3.14 (compile-python)
+        run: brew install xcodegen python@3.14 || true
+      - name: Vendorizar Python
+        run: ./scripts/vendor-python.sh "$FORMA_PYTHON_IOS_LIB"
+      - name: Generar proyecto Xcode
+        run: xcodegen generate
+      - name: Compilar iOS sin firmar
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project Forma3DOficial.xcodeproj -scheme Forma3DOficial \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath build/Forma3DOficial.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive
+      - name: Empaquetar IPA
+        id: ipa
+        run: |
+          set -euo pipefail
+          IPA="Forma-3D-Oficial-0.2.0-unsigned.ipa"
+          rm -rf Payload
+          mkdir Payload
+          cp -R "build/Forma3DOficial.xcarchive/Products/Applications/Forma3DOficial.app" Payload/
+          du -sh Payload/Forma3DOficial.app
+          zip -qry "$IPA" Payload
+          rm -rf Payload
+          ls -lh "$IPA"
+          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
+      - name: Publicar Release descargable
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="ios-v0.2.0-run${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create "$TAG" "${{ steps.ipa.outputs.ipa }}" \
+            --title "Forma 3D Oficial 0.2.0 - cerebro Blender adentro" \
+            --notes "IPA SIN firmar para SideInstaller. v0.2: bpy de Blender adentro; Blender genera el cubo y nuestro viewport lo dibuja. Rejilla 10x10 y camara con dedos."
