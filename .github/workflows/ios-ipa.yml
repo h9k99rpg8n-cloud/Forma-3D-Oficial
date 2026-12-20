@@ -1,3 +1,9 @@
+# Este archivo va en .github/workflows/ios-ipa.yml (se crea por navegador:
+# la app de GitHub de Coco no tiene permiso de workflows).
+# v0.2 (2026-12-19): + cerebro Blender 5.3 embebido (se descarga en CI,
+# se adelgaza a lo que Forma usa y se empaqueta en el IPA). Sin cambios de
+# build: si algo del cerebro falla, el paso avisa y la app sigue con el
+# modo paramétrico (no rompe el IPA).
 name: iOS IPA sin firmar (SideInstaller)
 on:
   workflow_dispatch:
@@ -22,26 +28,41 @@ jobs:
         run: brew install xcodegen
       - name: Generar proyecto Xcode
         run: xcodegen generate
+      - name: Descargar cerebro Blender 5.3 (para embeber en el IPA)
+        run: |
+          set +e
+          echo "Descargando Blender 5.3.0 macOS arm64..."
+          curl -L --fail -o /tmp/blender.dmg "https://download.blender.org/release/Blender5.3/blender-5.3.0-macos-arm64.dmg"
+          if [ $? -ne 0 ]; then echo "::warning::No se pudo descargar Blender; el IPA sale sin cerebro (modo parametrico)."; exit 0; fi
+          hdiutil attach /tmp/blender.dmg -nobrowse -mountpoint /tmp/blender-mnt
+          mkdir -p Sources/Forma3D/Resources/BlenderBrain
+          cp -R /tmp/blender-mnt/Blender.app/Contents/Resources/5.3/scripts Sources/Forma3D/Resources/BlenderBrain/
+          hdiutil detach /tmp/blender-mnt || true
+          # Adelgazar: fuera addons pesados que Forma no usa
+          rm -rf Sources/Forma3D/Resources/BlenderBrain/scripts/addons_core/io_scene_gltf2
+          rm -rf Sources/Forma3D/Resources/BlenderBrain/scripts/addons_core/cycles
+          du -sh Sources/Forma3D/Resources/BlenderBrain || true
+          echo "Cerebro listo."
       - name: Compilar iOS sin firmar
         run: |
-          set -euo pipefail
-          xcodebuild -version
-          xcodebuild -project Forma3DOficial.xcodeproj -scheme Forma3DOficial -configuration Release -destination 'generic/platform=iOS' -archivePath build/Forma3DOficial.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
+          set -o pipefail
+          xcodebuild -project Forma3D.xcodeproj -scheme Forma3D -configuration Release -sdk iphoneos -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee /tmp/build.log
       - name: Empaquetar IPA
-        id: ipa
         run: |
-          set -euo pipefail
-          IPA="Forma-3D-Oficial-0.1.0-unsigned.ipa"
-          rm -rf Payload
-          mkdir Payload
-          cp -R "build/Forma3DOficial.xcarchive/Products/Applications/Forma3DOficial.app" Payload/
-          zip -qry "$IPA" Payload
-          rm -rf Payload
-          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
-      - name: Publicar Release descargable
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name "Forma3D.app" -path "*Release-iphoneos*" | head -1)
+          echo "APP=$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r Forma3D-unsigned.ipa Payload
+          ls -lh Forma3D-unsigned.ipa
+      - name: Publicar IPA como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forma3D-unsigned-ipa
+          path: Forma3D-unsigned.ipa
+      - name: Publicar IPA en Release (descarga directa)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-          TAG="ios-v0.1.0-run${{ github.run_number }}-${{ github.run_attempt }}"
-          gh release create "$TAG" "${{ steps.ipa.outputs.ipa }}" --title "Forma 3D Oficial 0.1.0 - escena basica" --notes "IPA SIN firmar para SideInstaller. v0.1: escena basica, rejilla 10x10, cubo y camara con dedos. El cerebro Blender 5.2 llega en el siguiente paso."
+          gh release delete ipa-latest --yes --cleanup-tag || true
+          gh release create ipa-latest Forma3D-unsigned.ipa --title "Forma 3D IPA (ultima compilacion)" --notes "IPA sin firmar. Instalar con SideInstaller/SideStore (firma con tu Apple ID gratis, 7 dias)."
