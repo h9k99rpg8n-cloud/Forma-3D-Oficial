@@ -1,0 +1,8 @@
+SRCROOT=/Users/runner/work/Forma-3D-Oficial/Forma-3D-Oficial PLATFORM=iphoneos FORMA_PYTHON_IOS_LIB=/Users/runner/work/Forma-3D-Oficial/Forma-3D-Oficial/python-ios-lib
+Vendor: Python.xcframework 
+xcframework: Info.plist ios-arm64 ios-arm64_x86_64-simulator lib 
+bpy: /Users/runner/work/Forma-3D-Oficial/Forma-3D-Oficial/python-ios-lib/app_packages/site-packages/bpy
+SDK=/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk
+--- clang FormaPython.c ---
+--- swiftc typecheck ---
+--- fin diagnostico ---
