@@ -28,8 +28,14 @@ done < "$OUT"
 cd "$SRCROOT" || exit 0
 git config user.email "ci@forma.local"
 git config user.name "CI Diag"
-git add -f diag-output.txt
-git commit -q -m "ci-diag run $GITHUB_RUN_NUMBER" 
-PUSHOUT=$(git push -f origin HEAD:ci-diag 2>&1)
+# El checkout es shallow (depth 1): GitHub rechaza empujar ese historial.
+# Rama huerfana con un solo archivo: siempre se puede empujar.
+cp "$OUT" /tmp/diag-build.txt
+git symbolic-ref HEAD refs/heads/ci-diag
+git rm -rf --cached . >/dev/null 2>&1
+cp /tmp/diag-build.txt diag-build.txt
+git add -f diag-build.txt
+git commit -q -m "ci-diag run $GITHUB_RUN_NUMBER"
+PUSHOUT=$(git push -f origin ci-diag 2>&1)
 echo "::error file=scripts/ci-diagnose.sh::PUSH $(printf '%s' "$PUSHOUT" | tr '\n' ' ' | sed 's/%/%25/g')"
 exit 0
