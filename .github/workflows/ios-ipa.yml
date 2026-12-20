@@ -1,0 +1,47 @@
+name: iOS IPA sin firmar (SideInstaller)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ios-ipa.yml"
+      - "Sources/**"
+      - "project.yml"
+permissions:
+  contents: write
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: false
+jobs:
+  build-ipa:
+    runs-on: macos-26
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Generar proyecto Xcode
+        run: xcodegen generate
+      - name: Compilar iOS sin firmar
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project Forma3DOficial.xcodeproj -scheme Forma3DOficial -configuration Release -destination 'generic/platform=iOS' -archivePath build/Forma3DOficial.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
+      - name: Empaquetar IPA
+        id: ipa
+        run: |
+          set -euo pipefail
+          IPA="Forma-3D-Oficial-0.1.0-unsigned.ipa"
+          rm -rf Payload
+          mkdir Payload
+          cp -R "build/Forma3DOficial.xcarchive/Products/Applications/Forma3DOficial.app" Payload/
+          zip -qry "$IPA" Payload
+          rm -rf Payload
+          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
+      - name: Publicar Release descargable
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="ios-v0.1.0-run${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create "$TAG" "${{ steps.ipa.outputs.ipa }}" --title "Forma 3D Oficial 0.1.0 - escena basica" --notes "IPA SIN firmar para SideInstaller. v0.1: escena basica, rejilla 10x10, cubo y camara con dedos. El cerebro Blender 5.2 llega en el siguiente paso."
