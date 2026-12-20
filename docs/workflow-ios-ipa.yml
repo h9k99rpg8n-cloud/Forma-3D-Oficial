@@ -1,5 +1,10 @@
-# Este archivo va en .github/workflows/ios-ipa.yml (se crea por navegador:
+# Este archivo va en .github/workflows/ios-ipa.yml (se crea/edita por navegador:
 # la app de GitHub de Coco no tiene permiso de workflows).
+# Arreglo run #5 (2026-12-19): el workflow pegado bajaba un release zip del
+# fork h9k99rpg8n-cloud/python-ios-lib, que no existe (gh release download
+# fallaba en 1 s), llamaba vendor-python.sh sin argumento y no definia
+# FORMA_PYTHON_IOS_LIB para stage-blender.sh. Este es el correcto: clona
+# sparse el repo real yu314-coder/python-ios-lib y pasa la ruta a todo.
 name: iOS IPA sin firmar (SideInstaller)
 on:
   workflow_dispatch:
@@ -36,7 +41,10 @@ jobs:
       - name: Instalar XcodeGen y Python 3.14 (compile-python)
         run: brew install xcodegen python@3.14 || true
       - name: Vendorizar Python
-        run: ./scripts/vendor-python.sh "$FORMA_PYTHON_IOS_LIB"
+        run: |
+          set -euo pipefail
+          chmod +x scripts/*.sh
+          ./scripts/vendor-python.sh "$FORMA_PYTHON_IOS_LIB"
       - name: Generar proyecto Xcode
         run: xcodegen generate
       - name: Compilar iOS sin firmar
@@ -47,15 +55,21 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath build/Forma3DOficial.xcarchive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            FORMA_PYTHON_IOS_LIB="$FORMA_PYTHON_IOS_LIB" \
             archive
-      - name: Empaquetar IPA
+      - name: Empaquetar IPA y verificar el cerebro
         id: ipa
         run: |
           set -euo pipefail
           IPA="Forma-3D-Oficial-0.2.0-unsigned.ipa"
+          APP="build/Forma3DOficial.xcarchive/Products/Applications/Forma3DOficial.app"
+          # ¿Viaja el cerebro dentro del .app? Si no, el build no sirve.
+          ls -la "$APP/Frameworks/" || true
+          find "$APP" -path '*site-packages/bpy*' -name '__init__.*' | head
+          test -n "$(find "$APP" -path '*site-packages/bpy*' -name '__init__.*' -print -quit)"
           rm -rf Payload
           mkdir Payload
-          cp -R "build/Forma3DOficial.xcarchive/Products/Applications/Forma3DOficial.app" Payload/
+          cp -R "$APP" Payload/
           du -sh Payload/Forma3DOficial.app
           zip -qry "$IPA" Payload
           rm -rf Payload

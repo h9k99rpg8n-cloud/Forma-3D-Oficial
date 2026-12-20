@@ -20,7 +20,8 @@ if [ "$PLATFORM_NAME" != "iphoneos" ]; then
     exit 0
 fi
 
-SRC_ROOT="${FORMA_PYTHON_IOS_LIB:?define FORMA_PYTHON_IOS_LIB=/ruta/python-ios-lib}"
+# Sin la variable busca ./python-ios-lib junto al repo (layout del CI).
+SRC_ROOT="${FORMA_PYTHON_IOS_LIB:-$SRCROOT/python-ios-lib}"
 BPY_SRC="$SRC_ROOT/app_packages/site-packages/bpy"
 NUMPY_SRC="$SRC_ROOT/app_packages/site-packages/numpy"
 FFMPEG_SRC="$SRC_ROOT/Frameworks/ffmpeg"
