@@ -28,7 +28,7 @@ targets:
       # CPython 3.14 embebido; bpy se stagea en postCompileScripts.
       - framework: Vendor/Python.xcframework
         embed: true
-        codeSign: true
+        codeSign: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yahir.forma3doficial
