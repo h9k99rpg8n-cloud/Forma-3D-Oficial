@@ -60,10 +60,23 @@ jobs:
           RC=${PIPESTATUS[0]}
           if [ "$RC" -ne 0 ]; then
             echo "::error::xcodebuild rc=$RC"
-            # Canal de diagnostico: empuja el log de error a la rama ci-diag
-            { echo "run ${{ github.run_number }} rc=$RC"; grep -E "error:|BUILD FAILED|The following build commands failed" build.log | head -30; echo "=== TAIL 60 ==="; tail -60 build.log; } > diag-build.txt || true
-            git config user.name "ci-diag" && git config user.email "ci-diag@users.noreply.github.com"
-            git add -f diag-build.txt && git commit -m "diag: run ${{ github.run_number }} rc=$RC" && git push origin HEAD:ci-diag || true
+            # Errores como anotaciones: legibles por API sin auth.
+            grep -E "error:|BUILD FAILED|The following build commands failed|PhaseScriptExecution|Command .* failed" build.log | head -30 | while IFS= read -r line; do
+              esc=$(printf '%s' "$line" | sed 's/%/%25/g')
+              echo "::error::BUILD $esc"
+            done
+            tail -25 build.log | while IFS= read -r line; do
+              esc=$(printf '%s' "$line" | sed 's/%/%25/g')
+              echo "::error::TAIL $esc"
+            done
+            # Canal de diagnostico: rama huerfana ci-diag (checkout shallow:
+            # GitHub rechaza empujar ese historial).
+            { echo "run $GITHUB_RUN_NUMBER rc=$RC"; grep -E "error:|BUILD FAILED|The following build commands failed|PhaseScriptExecution" build.log | head -40; echo ---TAIL---; tail -80 build.log; } > /tmp/diag-build.txt
+            git config user.email "ci@forma.local"; git config user.name "CI Diag"
+            git symbolic-ref HEAD refs/heads/ci-diag
+            git rm -rf --cached . >/dev/null 2>&1
+            cp /tmp/diag-build.txt diag-build.txt
+            git add -f diag-build.txt && git commit -q -m "ci-diag build run $GITHUB_RUN_NUMBER" && git push -q -f origin ci-diag || true
           fi
           exit "$RC"
       - name: Empaquetar IPA y verificar el cerebro
