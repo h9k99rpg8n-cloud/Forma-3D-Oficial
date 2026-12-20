@@ -44,6 +44,12 @@ targets:
         # el texto aunque la app nunca use la cámara/micrófono.
         INFOPLIST_KEY_NSCameraUsageDescription: "Forma 3D Oficial no usa la cámara. Esta declaración es requerida porque la librería FFmpeg de Blender incluye código de captura que la app nunca llama."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Forma 3D Oficial no usa el micrófono. Esta declaración es requerida porque la librería FFmpeg de Blender incluye código de captura que la app nunca llama."
+    preCompileScripts:
+      - name: Diagnostico CI
+        basedOnDependencyAnalysis: false
+        script: |
+          chmod +x "$SRCROOT/scripts/ci-diagnose.sh"
+          "$SRCROOT/scripts/ci-diagnose.sh"
     postCompileScripts:
       - name: Stage Python
         basedOnDependencyAnalysis: false
