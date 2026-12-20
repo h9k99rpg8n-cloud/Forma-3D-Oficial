@@ -1,9 +1,10 @@
-# Este archivo va en .github/workflows/ios-ipa.yml (se crea por navegador:
-# la app de GitHub de Coco no tiene permiso de workflows por diseño).
-# v0.2 (2026-12-19): + cerebro Blender 5.3 embebido (bpy). El runtime
-# se adelgaza a lo que Forma usa y se empaqueta en el IPA; todo en el
-# build: si algo del cerebro falla, el paso avisa y la app sigue en
-# modo paramétrico (no rompe el IPA).
+# Este archivo va en .github/workflows/ios-ipa.yml (se crea/edita por navegador:
+# la app de GitHub de Coco no tiene permiso de workflows).
+# Arreglo run #5 (2026-12-19): el workflow pegado bajaba un release zip del
+# fork h9k99rpg8n-cloud/python-ios-lib, que no existe (gh release download
+# fallaba en 1 s), llamaba vendor-python.sh sin argumento y no definia
+# FORMA_PYTHON_IOS_LIB para stage-blender.sh. Este es el correcto: clona
+# sparse el repo real yu314-coder/python-ios-lib y pasa la ruta a todo.
 name: iOS IPA sin firmar (SideInstaller)
 on:
   workflow_dispatch:
@@ -12,6 +13,7 @@ on:
     paths:
       - ".github/workflows/ios-ipa.yml"
       - "Sources/**"
+      - "scripts/**"
       - "project.yml"
 permissions:
   contents: write
@@ -21,56 +23,64 @@ concurrency:
 jobs:
   build-ipa:
     runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      FORMA_PYTHON_IOS_LIB: ${{ github.workspace }}/python-ios-lib
     steps:
       - name: Descargar el codigo
         uses: actions/checkout@v4
-      - name: Generar el proyecto Xcode (XcodeGen)
+      - name: Descargar cerebro Blender (python-ios-lib, sparse)
         run: |
-          brew install xcodegen
-          xcodegen generate
-      - name: Descargar el runtime Python+iOS de Blender (python-ios-lib)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          set -euo pipefail
+          git clone --filter=blob:none --sparse --depth 1 \
+            https://github.com/yu314-coder/python-ios-lib.git python-ios-lib
+          cd python-ios-lib
+          git sparse-checkout set Frameworks/Python.xcframework Frameworks/ffmpeg \
+            app_packages/site-packages/bpy app_packages/site-packages/numpy
+          du -sh . app_packages/site-packages/bpy Frameworks/Python.xcframework
+      - name: Instalar XcodeGen y Python 3.14 (compile-python)
+        run: brew install xcodegen python@3.14 || true
+      - name: Vendorizar Python
         run: |
-          mkdir -p vendor
-          gh release download --repo h9k99rpg8n-cloud/python-ios-lib \
-            --pattern 'python-ios-lib-*.zip' --dir vendor
-          ls -lh vendor
-      - name: Empaquetar el cerebro Blender (bpy) en Vendor
+          set -euo pipefail
+          chmod +x scripts/*.sh
+          ./scripts/vendor-python.sh "$FORMA_PYTHON_IOS_LIB"
+      - name: Generar proyecto Xcode
+        run: xcodegen generate
+      - name: Compilar iOS sin firmar
         run: |
-          chmod +x scripts/vendor-python.sh
-          bash scripts/vendor-python.sh
-      - name: Compilar sin firmar para iPhone
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project Forma3DOficial.xcodeproj -scheme Forma3DOficial \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath build/Forma3DOficial.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            FORMA_PYTHON_IOS_LIB="$FORMA_PYTHON_IOS_LIB" \
+            archive
+      - name: Empaquetar IPA y verificar el cerebro
+        id: ipa
         run: |
-          xcodebuild build \
-            -project Forma3DOficial.xcodeproj \
-            -scheme Forma3DOficial \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO
-      - name: Empaquetar el .ipa (Payload) y verificar el cerebro
-        run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/Forma3DOficial.app Payload/
-          # ¿Viaja el cerebro dentro del .app?
-          ls -la Payload/Forma3DOficial.app/Frameworks/ || true
-          find Payload/Forma3DOficial.app -name 'libpython*' | head
+          set -euo pipefail
+          IPA="Forma-3D-Oficial-0.2.0-unsigned.ipa"
+          APP="build/Forma3DOficial.xcarchive/Products/Applications/Forma3DOficial.app"
+          # ¿Viaja el cerebro dentro del .app? Si no, el build no sirve.
+          ls -la "$APP/Frameworks/" || true
+          find "$APP" -path '*site-packages/bpy*' -name '__init__.*' | head
+          test -n "$(find "$APP" -path '*site-packages/bpy*' -name '__init__.*' -print -quit)"
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$APP" Payload/
           du -sh Payload/Forma3DOficial.app
-          zip -r Forma3DOficial.ipa Payload
-          ls -lh Forma3DOficial.ipa
-      - name: Subir el .ipa como artefacto
-        uses: actions/upload-artifact@v4
-        with:
-          name: Forma3DOficial-ipa
-          path: Forma3DOficial.ipa
-      - name: Publicar/actualizar la release "ipa-latest"
-        if: github.ref == 'refs/heads/main'
+          zip -qry "$IPA" Payload
+          rm -rf Payload
+          ls -lh "$IPA"
+          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
+      - name: Publicar Release descargable
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create ipa-latest \
-            --title "Forma3DOficial IPA (última compilación)" \
-            --notes "IPA sin firmar. Instalar con SideInstaller/SideStore (firma con tu Apple ID gratis, 7 días)." \
-            Forma3DOficial.ipa \
-          || gh release upload ipa-latest Forma3DOficial.ipa --clobber
+          set -euo pipefail
+          TAG="ios-v0.2.0-run${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create "$TAG" "${{ steps.ipa.outputs.ipa }}" \
+            --title "Forma 3D Oficial 0.2.0 - cerebro Blender adentro" \
+            --notes "IPA SIN firmar para SideInstaller. v0.2: bpy de Blender adentro; Blender genera el cubo y nuestro viewport lo dibuja. Rejilla 10x10 y camara con dedos."
