@@ -1,0 +1,31 @@
+name: Forma3DOficial
+options:
+  bundleIdPrefix: com.yahir
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  Forma3DOficial:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/Forma3DOficial
+    info:
+      path: Sources/Forma3DOficial/Info.plist
+      properties:
+        CFBundleDisplayName: Forma 3D Oficial
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiresFullScreen: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yahir.forma3doficial
+        PRODUCT_NAME: Forma3DOficial
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+        INFOPLIST_KEY_UILaunchStoryboardName: ""

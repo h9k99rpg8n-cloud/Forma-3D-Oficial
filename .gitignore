@@ -1,0 +1,5 @@
+Vendor/
+*.ipa
+DerivedData/
+*.xcodeproj/
+.DS_Store
