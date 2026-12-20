@@ -52,6 +52,31 @@ rsync -a --delete --exclude '__pycache__' --exclude '*.pyc' \
       --exclude 'scripts/startup/codebench_*.py' \
       "$BPY_SRC/" "$SITE/bpy/"
 
+# En GitHub los binarios grandes de bpy viajan comprimidos (.applzma, XZ)
+# en Sources/Blender/bpy_dylib — app_packages/bpy solo trae 5.3/ y
+# usd_resources/. Run #19 falló copiando lib/libusd_ms.dylib inexistente.
+# Se materializan aquí: del checkout sparse si está, o descarga raw.
+materialize_applzma() {  # $1 nombre.applzma  $2 destino
+    local blob="$SRC_ROOT/Sources/Blender/bpy_dylib/$1"
+    if [ ! -f "$blob" ]; then
+        blob="$TARGET_TEMP_DIR/$1"
+        echo "  Descargando $1…"
+        curl -fL --retry 3 -o "$blob" \
+          "https://raw.githubusercontent.com/yu314-coder/python-ios-lib/main/Sources/Blender/bpy_dylib/$1"
+    fi
+    python3 -c 'import lzma,sys; open(sys.argv[2],"wb").write(lzma.decompress(open(sys.argv[1],"rb").read()))' \
+        "$blob" "$2"
+    echo "  Materializado $2 ($(du -sh "$2" | cut -f1))"
+}
+if [ ! -f "$SITE/bpy/__init__.so" ]; then
+    materialize_applzma "__init__.so.applzma" "$SITE/bpy/__init__.so"
+fi
+USD_DYLIB="$BPY_SRC/lib/libusd_ms.dylib"
+if [ ! -f "$USD_DYLIB" ]; then
+    USD_DYLIB="$TARGET_TEMP_DIR/libusd_ms.dylib"
+    [ -f "$USD_DYLIB" ] || materialize_applzma "libusd_ms.dylib.applzma" "$USD_DYLIB"
+fi
+
 # numpy travels with bpy.
 #
 # Blender's own idiom for reading geometry is `foreach_get` into a buffer, and
@@ -76,10 +101,10 @@ fi
 # framework's own install name — modifying the 222 MB bpy binary instead is
 # known to corrupt its symbol table.
 USD_FW="$FRAMEWORKS/libusd_ms.framework"
-if [ ! -f "$USD_FW/libusd_ms" ] || [ "$BPY_SRC/lib/libusd_ms.dylib" -nt "$USD_FW/libusd_ms" ]; then
+if [ ! -f "$USD_FW/libusd_ms" ] || [ "$USD_DYLIB" -nt "$USD_FW/libusd_ms" ]; then
     rm -rf "$USD_FW"
     mkdir -p "$USD_FW"
-    cp "$BPY_SRC/lib/libusd_ms.dylib" "$USD_FW/libusd_ms"
+    cp "$USD_DYLIB" "$USD_FW/libusd_ms"
     install_name_tool -id "@rpath/libusd_ms.framework/libusd_ms" "$USD_FW/libusd_ms" 2>/dev/null
     cat > "$USD_FW/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
