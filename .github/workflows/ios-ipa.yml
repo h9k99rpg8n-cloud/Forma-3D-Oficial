@@ -21,48 +21,50 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
-      - name: Checkout del repo
+      - name: Descargar el codigo
         uses: actions/checkout@v4
-      - name: Xcode disponible (debe ser 26.x)
-        run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: Instalar XcodeGen
         run: brew install xcodegen
       - name: Generar proyecto Xcode
         run: xcodegen generate
-      - name: Compilar sin firmar (Release, iphoneos)
+      - name: Compilar iOS sin firmar
         run: |
-          xcodebuild \
-            -project Forma3DOficial.xcodeproj \
-            -scheme Forma3DOficial \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            -derivedDataPath build \
-            archive -archivePath build/Forma3DOficial.xcarchive
-      - name: Empaquetar IPA sin firmar
+          set +e
+          set -uo pipefail
+          xcodebuild -version
+          xcodebuild -project Forma3DOficial.xcodeproj -scheme Forma3DOficial \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath build/Forma3DOficial.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive 2>&1 | tee build.log
+          RC=${PIPESTATUS[0]}
+          if [ "$RC" -ne 0 ]; then
+            grep -E "error:|BUILD FAILED" build.log | head -30 | while IFS= read -r line; do
+              esc=$(printf '%s' "$line" | sed 's/%/%25/g')
+              echo "::error title=BUILD::$esc"
+            done
+          fi
+          exit "$RC"
+      - name: Empaquetar IPA
         id: ipa
         run: |
-          APP=$(find build/Forma3DOficial.xcarchive -name "*.app" | head -1)
-          echo "App: $APP"
-          test -n "$APP"
-          rm -rf Payload Forma3DOficial.ipa
+          set -euo pipefail
+          IPA="Forma-3D-Oficial-0.2.0-unsigned.ipa"
+          APP="build/Forma3DOficial.xcarchive/Products/Applications/Forma3DOficial.app"
+          rm -rf Payload
           mkdir Payload
           cp -R "$APP" Payload/
-          zip -qry Forma3DOficial.ipa Payload
-          ls -lh Forma3DOficial.ipa
-          echo "sha=$(shasum -a 256 Forma3DOficial.ipa | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - name: Publicar IPA como artefacto
-        uses: actions/upload-artifact@v4
-        with:
-          name: Forma3DOficial-ipa-sin-firmar
-          path: Forma3DOficial.ipa
-      - name: Publicar Release descargable (IPA)
+          du -sh Payload/Forma3DOficial.app
+          zip -qry "$IPA" Payload
+          rm -rf Payload
+          ls -lh "$IPA"
+          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
+      - name: Publicar Release descargable
         env:
           GH_TOKEN: ${{ github.token }}
-          IPA_SHA: ${{ steps.ipa.outputs.sha }}
         run: |
-          TAG="ios-v0.2.0-run${{ github.run_number }}"
-          gh release create "$TAG" Forma3DOficial.ipa --title "Forma 3D v0.2.0 — IPA sin firmar (run ${{ github.run_number }})" --notes "IPA sin firmar para SideInstaller/SideStore. SHA-256: $IPA_SHA"
+          set -euo pipefail
+          TAG="ios-v0.2.0-run${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create "$TAG" "${{ steps.ipa.outputs.ipa }}" \
+            --title "Forma 3D Oficial 0.2.0 - motor propio" \
+            --notes "IPA SIN firmar para SideInstaller. v0.2: motor Forma propio aprendiendo de Blender. Cubo generado por nuestro codigo (8 vertices, 12 aristas, 6 caras), rejilla 10x10 y camara con dedos."
