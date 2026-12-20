@@ -140,7 +140,7 @@ fi
 # behind — which is exactly how BenchCode ships it.
 export PROJECT_DIR="${PROJECT_DIR:-$SRCROOT}"
 export CODESIGNING_FOLDER_PATH="${CODESIGNING_FOLDER_PATH:-$APP}"
-source "$SRCROOT/Vendor/Python.xcframework/build/utils.sh"
+source "$SRCROOT/scripts/python-utils.sh"
 process_dylibs "Vendor/Python.xcframework" "python/lib/$PYVER/site-packages"
 echo "  wrapped bpy: $(ls -d "$APP/Frameworks"/site-packages.*.framework 2>/dev/null | wc -l | tr -d ' ') framework(s)"
 

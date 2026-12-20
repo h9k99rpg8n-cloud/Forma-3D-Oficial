@@ -8,7 +8,7 @@ XCF="$SRCROOT/$XCF_REL"
 [ -d "$XCF" ] || { echo "error: falta $XCF_REL (vendor-python.sh primero)" >&2; exit 1; }
 export PROJECT_DIR="${PROJECT_DIR:-$SRCROOT}"
 export CODESIGNING_FOLDER_PATH="${CODESIGNING_FOLDER_PATH:-$TARGET_BUILD_DIR/$WRAPPER_NAME}"
-source "$XCF/build/utils.sh"
+source "$SRCROOT/scripts/python-utils.sh"
 install_python "$XCF_REL"
 PYVER=$(ls -1 "$CODESIGNING_FOLDER_PATH/python/lib" | head -1)
 STDLIB="$CODESIGNING_FOLDER_PATH/python/lib/$PYVER"
