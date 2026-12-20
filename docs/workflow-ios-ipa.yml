@@ -49,14 +49,21 @@ jobs:
         run: xcodegen generate
       - name: Compilar iOS sin firmar
         run: |
-          set -euo pipefail
+          set -uo pipefail
           xcodebuild -version
           xcodebuild -project Forma3DOficial.xcodeproj -scheme Forma3DOficial \
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath build/Forma3DOficial.xcarchive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             FORMA_PYTHON_IOS_LIB="$FORMA_PYTHON_IOS_LIB" \
-            archive
+            archive 2>&1 | tee build.log
+          RC=${PIPESTATUS[0]}
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::xcodebuild rc=$RC"
+            grep -E "error:|BUILD FAILED|The following build commands failed" build.log | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -40 build.log | while IFS= read -r line; do echo "::error::TAIL $line"; done
+          fi
+          exit "$RC"
       - name: Empaquetar IPA y verificar el cerebro
         id: ipa
         run: |
